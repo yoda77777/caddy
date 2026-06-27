@@ -22,6 +22,7 @@ import (
 
 func TestParseDuration(t *testing.T) {
 	const day = 24 * time.Hour
+	const week = 7 * day
 	for i, tc := range []struct {
 		input  string
 		expect time.Duration
@@ -61,6 +62,31 @@ func TestParseDuration(t *testing.T) {
 		{
 			input:  "-1.25d12h",
 			expect: time.Duration(-1.25*float64(day)) - 12*time.Hour,
+		},
+		// Week unit (7 days / 168 hours)
+		{
+			input:  "1w",
+			expect: week,
+		},
+		{
+			input:  "2w",
+			expect: 2 * week,
+		},
+		{
+			input:  "1w3d",
+			expect: week + 3*day,
+		},
+		{
+			input:  "1.5w",
+			expect: time.Duration(1.5 * float64(week)),
+		},
+		{
+			input:  "1w12h30m",
+			expect: week + 12*time.Hour + 30*time.Minute,
+		},
+		{
+			input:  "-1w",
+			expect: -week,
 		},
 	} {
 		actual, err := ParseDuration(tc.input)
