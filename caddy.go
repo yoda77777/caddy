@@ -864,7 +864,7 @@ var (
 // Duration can be an integer or a string. An integer is
 // interpreted as nanoseconds. If a string, it is a Go
 // time.Duration value such as `300ms`, `1.5h`, or `2h45m`;
-// valid units are `ns`, `us`/`µs`, `ms`, `s`, `m`, `h`, and `d`.
+// valid units are `ns`, `us`/`µs`, `ms`, `s`, `m`, `h`, `d`, and `w`.
 type Duration time.Duration
 
 // UnmarshalJSON satisfies json.Unmarshaler.
@@ -883,10 +883,10 @@ func (d *Duration) UnmarshalJSON(b []byte) error {
 	return err
 }
 
-// ParseDuration parses a duration string, adding
-// support for the "d" unit meaning number of days,
-// where a day is assumed to be 24h. The maximum
-// input string length is 1024.
+// ParseDuration parses a duration string, adding support for the "d" unit
+// (days, 24h each) and the "w" unit (weeks, 7 days / 168h each). These are
+// rewritten to hours before delegating to time.ParseDuration so they compose
+// with the standard Go duration units. The maximum input string length is 1024.
 func ParseDuration(s string) (time.Duration, error) {
 	if len(s) > 1024 {
 		return 0, fmt.Errorf("parsing duration: input string too long")
@@ -895,16 +895,25 @@ func ParseDuration(s string) (time.Duration, error) {
 	var numStart int
 	for i := 0; i < len(s); i++ {
 		ch := s[i]
-		if ch == 'd' {
-			daysStr := s[numStart:i]
-			days, err := strconv.ParseFloat(daysStr, 64)
+		// Expand custom calendar units to hours. Process 'w' before 'd' is not
+		// required since they are distinct runes; both rewrite in place.
+		if ch == 'd' || ch == 'w' {
+			numStr := s[numStart:i]
+			n, err := strconv.ParseFloat(numStr, 64)
 			if err != nil {
 				return 0, err
 			}
-			hours := days * 24.0
+			var hours float64
+			if ch == 'w' {
+				hours = n * 24.0 * 7.0 // 1w = 7d = 168h
+			} else {
+				hours = n * 24.0 // 1d = 24h
+			}
 			hoursStr := strconv.FormatFloat(hours, 'f', -1, 64)
 			s = s[:numStart] + hoursStr + "h" + s[i+1:]
-			i--
+			// Re-scan from the start of the rewritten hours token.
+			i = numStart - 1
+			inNumber = false
 			continue
 		}
 		if !inNumber {
